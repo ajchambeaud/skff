@@ -1,0 +1,14 @@
+.counter {
+  padding: 0.5rem 1rem;
+  border: 0;
+  border-radius: 0.375rem;
+  background: #0f172a;
+  color: #fff;
+  font: inherit;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.counter:hover {
+  background: #334155;
+}
