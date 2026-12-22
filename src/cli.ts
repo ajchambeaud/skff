@@ -1,11 +1,13 @@
 #!/usr/bin/env node
 import { spawn } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import { readdir } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import * as p from '@clack/prompts';
 import { Command } from 'commander';
 import pc from 'picocolors';
+import { addComponent, addExtras, addRoute, type AddResult, loadProject } from './add.js';
 import { SkffError } from './errors.js';
 import {
   getTemplate,
@@ -62,11 +64,24 @@ Examples:
   $ skff rest . --empty                  bare project in the current folder
   $ skff                                 interactive mode
 
+Inside a project created by skff:
+  $ skff add route users                 new route, mounted in the app
+  $ skff add component UserCard          new component
+  $ skff add vitest zod                  turn on extras after the fact
+
 Run "skff list" to see every template and option.`,
   )
   .action(run);
 
 program.command('list').description('show the templates and their options').action(printList);
+
+program
+  .command('add')
+  .description('add a route, a component or extras to the skff project in the current folder')
+  .argument('<what>', '"route", "component", or an extra such as vitest')
+  .argument('[names...]', 'names of the routes or components, or more extras')
+  .option('--no-install', 'do not install new dependencies')
+  .action(runAdd);
 
 try {
   await program.parseAsync();
@@ -144,6 +159,43 @@ async function run(templateArg: string | undefined, nameArg: string | undefined,
   else console.log(`\n${message}`);
 }
 
+async function runAdd(what: string, names: string[], options: { install: boolean }) {
+  const project = await loadProject(process.cwd());
+  const results: AddResult[] = [];
+
+  if (what === 'route' || what === 'component') {
+    if (names.length === 0) throw new SkffError(`Missing name. Usage: skff add ${what} <name>`);
+    for (const name of names) {
+      results.push(await (what === 'route' ? addRoute(project, name) : addComponent(project, name)));
+    }
+  } else {
+    results.push(await addExtras(project, [what, ...names]));
+  }
+
+  for (const file of results.flatMap((result) => result.created)) report(`Created ${pc.bold(file)}`);
+  for (const file of results.flatMap((result) => result.kept)) {
+    console.log(pc.dim(`  kept your ${file}`));
+  }
+  for (const note of results.flatMap((result) => result.notes)) console.log(`  ${note}`);
+
+  if (results.some((result) => result.dependenciesChanged)) {
+    const pm = projectPackageManager(project.dir);
+    if (options.install) await step(`Installing dependencies with ${pm}`, () => exec(pm, ['install'], project.dir));
+    else console.log(`  Run "${pm} install" to install the new dependencies.`);
+  }
+}
+
+/** The package manager a project already uses, judging by its lockfile. */
+function projectPackageManager(dir: string): PackageManager {
+  const lockfiles: Array<[string, PackageManager]> = [
+    ['pnpm-lock.yaml', 'pnpm'],
+    ['yarn.lock', 'yarn'],
+    ['bun.lock', 'bun'],
+    ['bun.lockb', 'bun'],
+  ];
+  return lockfiles.find(([file]) => existsSync(path.join(dir, file)))?.[1] ?? 'npm';
+}
+
 function printList() {
   for (const name of templateNames) {
     const def = getTemplate(name);
@@ -159,7 +211,8 @@ function printList() {
       console.log(`    ${extra.padEnd(8)}${description}${variantList}`);
     }
   }
-  console.log(`\nUsage: skff <template> <name> [--opt ${pc.dim('<options...>')}] [--empty]\n`);
+  console.log(`\nCreate:  skff <template> <name> [--opt ${pc.dim('<options...>')}] [--empty]`);
+  console.log(`Extend:  skff add route ${pc.dim('<name>')} | skff add component ${pc.dim('<Name>')} | skff add ${pc.dim('<extras...>')}\n`);
 }
 
 function resolvePackageManager(requested: string | undefined): PackageManager {

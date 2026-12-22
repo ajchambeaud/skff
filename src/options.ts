@@ -26,6 +26,7 @@ export const templates = {
     extras: {
       vitest: { description: 'Vitest + Testing Library' },
       ai: { description: 'AI SDK chat UI that talks to the API at VITE_API_URL' },
+      biome: { description: 'Biome for linting and formatting' },
     },
   },
   rest: {
@@ -37,6 +38,8 @@ export const templates = {
     extras: {
       vitest: { description: 'Vitest + Supertest' },
       ai: { description: 'AI SDK with a streaming chat route', variants: ['anthropic', 'openai'] },
+      zod: { description: 'Zod with a body-validation middleware' },
+      biome: { description: 'Biome for linting and formatting' },
     },
   },
 } as const satisfies Record<string, TemplateDef>;

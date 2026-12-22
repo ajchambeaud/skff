@@ -18,9 +18,7 @@ export function Chat() {
         {messages.map((message) => (
           <li key={message.id}>
             <strong>{message.role === 'user' ? 'You' : 'AI'}: </strong>
-            {message.parts.map((part, index) =>
-              part.type === 'text' ? <span key={index}>{part.text}</span> : null,
-            )}
+            {message.parts.map((part) => (part.type === 'text' ? part.text : '')).join('')}
           </li>
         ))}
       </ul>

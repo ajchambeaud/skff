@@ -33,11 +33,26 @@ describe('rest', () => {
       'README.md',
       'package.json',
       'src/app.ts',
+      'src/middleware/errors.ts',
       'src/routes/health.ts',
       'src/server.ts',
       'tsconfig.json',
     ]);
-    expect(await read('src/app.ts')).toContain("app.use('/health', healthRouter)");
+    expect(await read('src/app.ts')).toBe(`import cors from 'cors';
+import express from 'express';
+import { errorHandler, notFound } from './middleware/errors';
+import { healthRouter } from './routes/health';
+
+export const app = express();
+
+app.use(cors());
+app.use(express.json());
+
+app.use('/health', healthRouter);
+
+app.use(notFound);
+app.use(errorHandler);
+`);
     expect(await read('.env')).toBe('PORT=3000\n');
 
     const pkg = await readPackage();
@@ -86,6 +101,39 @@ describe('rest', () => {
     const pkg = await readPackage();
     expect(pkg.scripts.dev).toBe('node --watch --env-file=.env src/server.js');
     expect(Object.keys(pkg.devDependencies)).toEqual(['supertest', 'vitest']);
+  });
+
+  it('mounts every example route above the error handlers', async () => {
+    await create('rest', ['ai', 'zod', 'vitest']);
+
+    const app = await read('src/app.ts');
+    expect(app).toContain(`import { chatRouter } from './routes/chat';
+import { healthRouter } from './routes/health';
+import { itemsRouter } from './routes/items';
+`);
+    expect(app).toContain(`app.use('/chat', chatRouter);
+app.use('/health', healthRouter);
+app.use('/items', itemsRouter);
+
+app.use(notFound);`);
+    expect(await read('src/routes/items.test.ts')).toContain("post('/items')");
+    expect((await readPackage()).dependencies).toHaveProperty('zod');
+  });
+
+  it('adds only the validation middleware for zod with --empty', async () => {
+    const files = await create('rest', ['zod'], true);
+
+    expect(files).toContain('src/middleware/validate.ts');
+    expect(files).not.toContain('src/routes/items.ts');
+  });
+
+  it('adds Biome with lint and format scripts', async () => {
+    const files = await create('rest', ['biome']);
+
+    expect(files).toContain('biome.json');
+    const pkg = await readPackage();
+    expect(pkg.scripts.lint).toBe('biome check');
+    expect(pkg.devDependencies).toHaveProperty('@biomejs/biome');
   });
 });
 
@@ -145,7 +193,7 @@ describe('spa', () => {
 
     expect(files.filter((file) => /\.tsx?$/.test(file) || file === 'tsconfig.json')).toEqual([]);
     expect(await read('index.html')).toContain('src="/src/main.jsx"');
-    expect(await read('src/main.jsx')).toContain("document.getElementById('root')).render(");
+    expect(await read('src/main.jsx')).toContain('createRoot(root).render(');
     expect(await read('src/main.jsx')).toContain('<App />');
 
     const pkg = await readPackage();

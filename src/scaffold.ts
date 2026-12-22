@@ -16,17 +16,17 @@ export interface ProjectConfig {
   empty: boolean;
 }
 
-type Json = Record<string, unknown>;
-type Files = Map<string, string>;
+export type Json = Record<string, unknown>;
+export type Files = Map<string, string>;
 
 /**
  * A project is built by stacking template layers (folders under
  * `templates/<template>/`). Later layers override files of earlier ones.
  */
-export function layersFor(config: ProjectConfig): string[] {
+export function layersFor(config: Pick<ProjectConfig, 'template' | 'selection' | 'empty'>): string[] {
   const { template, selection, empty } = config;
   const { language, styling } = selection.slots;
-  const { vitest, ai } = selection.extras;
+  const { vitest, ai, zod, biome } = selection.extras;
   const example = !empty;
 
   const layers: Array<string | false | undefined> =
@@ -37,19 +37,21 @@ export function layersFor(config: ProjectConfig): string[] {
           styling,
           example && `${styling}-example`,
           vitest && 'vitest',
-          vitest && example && 'vitest-example',
           ai && 'ai',
           ai && example && `${styling}-ai-example`,
+          biome && 'biome',
         ]
       : [
           'base',
           language,
           example && 'example',
           vitest && 'vitest',
-          vitest && example && 'vitest-example',
           ai && 'ai',
           ai && `ai-${ai}`,
           ai && example && 'ai-example',
+          zod && 'zod',
+          zod && example && 'zod-example',
+          biome && 'biome',
         ];
 
   return layers.filter((layer): layer is string => Boolean(layer));
@@ -57,39 +59,37 @@ export function layersFor(config: ProjectConfig): string[] {
 
 /** Writes the project to `config.targetDir` and returns the files it created. */
 export async function scaffold(config: ProjectConfig): Promise<string[]> {
+  const { template, selection } = config;
+  const language = selection.slots.language!;
   let files: Files = new Map();
   let pkg: Json = {};
 
   for (const layer of layersFor(config)) {
-    const layerDir = path.join(templatesRoot, config.template, layer);
-    for (const file of await listFiles(layerDir)) {
-      const content = await readFile(path.join(layerDir, file), 'utf8');
-      if (file === 'package.json') {
-        pkg = deepMerge(pkg, JSON.parse(content) as Json);
-      } else if (file === '_env.example') {
-        // Every layer contributes its own variables.
-        files.set(file, (files.get(file) ?? '') + content);
-      } else {
-        files.set(file, content);
-      }
+    const content = await readLayer(template, layer);
+    pkg = deepMerge(pkg, content.pkg);
+    for (const [file, text] of content.files) {
+      // Every layer contributes its own variables to the env file.
+      files.set(file, file === '_env.example' ? mergeEnv(files.get(file) ?? '', text) : text);
     }
   }
 
-  files = mapFiles(files, (file, content) => [restoreDotfile(file), content.replaceAll('{{name}}', config.name)]);
-
-  if (config.selection.slots.language === 'js') {
-    files = toJavaScript(files, config.template);
-    pkg.devDependencies = omitKeys(pkg.devDependencies, (dep) => dep.startsWith('@types/'));
+  // Example tests sit next to their source in the layers, and only ship with a test runner.
+  if (!selection.extras.vitest) {
+    files = new Map([...files].filter(([file]) => !isTestFile(file)));
   }
+
+  if (template === 'rest') {
+    let app = files.get('src/app.ts')!;
+    for (const route of routesIn(files)) app = registerRoute(app, route) ?? app;
+    files.set('src/app.ts', app);
+  }
+
+  files = renderFiles(files, { template, name: config.name, language });
+  if (language === 'js') pkg.devDependencies = withoutTypePackages(pkg.devDependencies);
 
   files.set('package.json', `${JSON.stringify(finalizePackage(pkg, config), null, 2)}\n`);
   files.set('README.md', readme(config, pkg));
-
-  for (const [file, content] of files) {
-    const destination = path.join(config.targetDir, file);
-    await mkdir(path.dirname(destination), { recursive: true });
-    await writeFile(destination, content);
-  }
+  await writeFiles(config.targetDir, files);
 
   // `.env` is gitignored, so create it from the committed example.
   if (files.has('.env.example')) {
@@ -100,12 +100,127 @@ export async function scaffold(config: ProjectConfig): Promise<string[]> {
   return [...files.keys()].sort();
 }
 
-async function listFiles(dir: string): Promise<string[]> {
-  const entries = await readdir(dir, { recursive: true, withFileTypes: true });
-  return entries
+/** Reads one layer. Its `package.json` is returned apart because it is merged, not copied. */
+export async function readLayer(template: TemplateName, layer: string): Promise<{ files: Files; pkg: Json }> {
+  const layerDir = path.join(templatesRoot, template, layer);
+  const entries = await readdir(layerDir, { recursive: true, withFileTypes: true });
+  const names = entries
     .filter((entry) => entry.isFile())
-    .map((entry) => path.relative(dir, path.join(entry.parentPath, entry.name)).split(path.sep).join('/'))
+    .map((entry) => path.relative(layerDir, path.join(entry.parentPath, entry.name)).split(path.sep).join('/'))
     .sort();
+
+  const files: Files = new Map();
+  let pkg: Json = {};
+  for (const file of names) {
+    const content = await readFile(path.join(layerDir, file), 'utf8');
+    if (file === 'package.json') pkg = JSON.parse(content) as Json;
+    else files.set(file, content);
+  }
+  return { files, pkg };
+}
+
+/** Turns template files into project files: real dotfile names, the project name, and JavaScript if asked. */
+export function renderFiles(
+  files: Files,
+  options: { template: TemplateName; name: string; language: string },
+): Files {
+  const rendered = mapFiles(files, (file, content) => [
+    restoreDotfile(file),
+    content.replaceAll('{{name}}', options.name),
+  ]);
+  return options.language === 'js' ? toJavaScript(rendered, options.template) : rendered;
+}
+
+export async function writeFiles(dir: string, files: Files): Promise<void> {
+  for (const [file, content] of files) {
+    const destination = path.join(dir, file);
+    await mkdir(path.dirname(destination), { recursive: true });
+    await writeFile(destination, content);
+  }
+}
+
+export function isTestFile(file: string): boolean {
+  return /\.test\.[jt]sx?$/.test(file);
+}
+
+/** Appends the variables of `addition` that `base` does not define yet. */
+export function mergeEnv(base: string, addition: string): string {
+  const defined = new Set(base.split('\n').map((line) => line.split('=')[0]));
+  const missing = addition.split('\n').filter((line) => line.trim() && !defined.has(line.split('=')[0]));
+  if (missing.length === 0) return base;
+  const separator = base === '' || base.endsWith('\n') ? '' : '\n';
+  return `${base}${separator}${missing.join('\n')}\n`;
+}
+
+/** Names of the routes among `files`, e.g. `src/routes/health.ts` gives `health`. */
+export function routesIn(files: Iterable<string> | Files): string[] {
+  const names = files instanceof Map ? files.keys() : files;
+  return [...names]
+    .filter((file) => !isTestFile(file))
+    .map((file) => /^src\/routes\/([^/]+)\.[jt]s$/.exec(file)?.[1])
+    .filter((route): route is string => Boolean(route))
+    .sort();
+}
+
+/** `user-profiles` becomes `userProfilesRouter`. */
+export function routeIdentifier(route: string): string {
+  return `${route.replace(/-+([a-z0-9])/g, (_, char: string) => char.toUpperCase())}Router`;
+}
+
+/**
+ * Imports a router in the app module and mounts it at `/<route>`, above the
+ * not-found handler. Returns `undefined` when the module no longer has the
+ * shape skff generated, so the caller can ask for a manual edit instead.
+ */
+export function registerRoute(appSource: string, route: string, importExtension = ''): string | undefined {
+  const identifier = routeIdentifier(route);
+  if (new RegExp(`\\b${identifier}\\b`).test(appSource)) return appSource;
+
+  const lines = appSource.split('\n');
+  const lastImport = lines.findLastIndex((line) => /^import\b/.test(line) || /^\} from /.test(line));
+  const notFound = lines.findIndex((line) => line.startsWith('app.use(notFound'));
+  if (lastImport === -1 || notFound === -1 || notFound < lastImport) return undefined;
+
+  const mount = `app.use('/${route}', ${identifier});`;
+  let previous = notFound - 1;
+  while (previous > lastImport && lines[previous]!.trim() === '') previous--;
+  if (/^app\.use\('\//.test(lines[previous]!)) lines.splice(previous + 1, 0, mount);
+  else lines.splice(notFound, 0, mount, '');
+
+  // Keep the route imports in alphabetical order, the way formatters sort them.
+  const importPath = `./routes/${route}${importExtension}`;
+  const importLine = `import { ${identifier} } from '${importPath}';`;
+  const nextImport = lines.findIndex((line, index) => {
+    const existing = /^import .* from '(\.\/routes\/[^']+)';$/.exec(line)?.[1];
+    return index <= lastImport && existing !== undefined && existing > importPath;
+  });
+  lines.splice(nextImport === -1 ? lastImport + 1 : nextImport, 0, importLine);
+
+  return lines.join('\n');
+}
+
+export function deepMerge(target: Json, source: Json): Json {
+  const result: Json = { ...target };
+  for (const [key, value] of Object.entries(source)) {
+    const existing = result[key];
+    result[key] = isObject(existing) && isObject(value) ? deepMerge(existing, value) : value;
+  }
+  return result;
+}
+
+export function isObject(value: unknown): value is Json {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+export function sortKeys(value: unknown): Json | undefined {
+  if (!isObject(value)) return undefined;
+  return Object.fromEntries(Object.entries(value).sort(([a], [b]) => a.localeCompare(b)));
+}
+
+/** A JavaScript project has no use for `@types/*` packages. */
+export function withoutTypePackages(dependencies: unknown): Json | undefined {
+  if (!isObject(dependencies)) return undefined;
+  return Object.fromEntries(Object.entries(dependencies).filter(([name]) => !name.startsWith('@types/')));
 }
 
 function mapFiles(files: Files, fn: (file: string, content: string) => [string, string]): Files {
@@ -150,7 +265,11 @@ function stripTypes(source: string, isJsx: boolean): string {
   const before = source.split('\n');
   const after = code.split('\n');
   if (before.length !== after.length) return code;
-  return after.filter((line, index) => line.trim() !== '' || before[index]!.trim() === '').join('\n');
+  return after
+    .filter((line, index) => line.trim() !== '' || before[index]!.trim() === '')
+    .join('\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .replace(/^\n+/, '');
 }
 
 function finalizePackage(pkg: Json, config: ProjectConfig): Json {
@@ -186,27 +305,4 @@ ${scripts}
 
 Scaffolded with [skff](https://www.npmjs.com/package/skff): \`${command.join(' ')}\`
 `;
-}
-
-function isObject(value: unknown): value is Json {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
-function deepMerge(target: Json, source: Json): Json {
-  const result: Json = { ...target };
-  for (const [key, value] of Object.entries(source)) {
-    const existing = result[key];
-    result[key] = isObject(existing) && isObject(value) ? deepMerge(existing, value) : value;
-  }
-  return result;
-}
-
-function sortKeys(value: unknown): Json | undefined {
-  if (!isObject(value)) return undefined;
-  return Object.fromEntries(Object.entries(value).sort(([a], [b]) => a.localeCompare(b)));
-}
-
-function omitKeys(value: unknown, shouldOmit: (key: string) => boolean): Json | undefined {
-  if (!isObject(value)) return undefined;
-  return Object.fromEntries(Object.entries(value).filter(([key]) => !shouldOmit(key)));
 }

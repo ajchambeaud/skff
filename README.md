@@ -17,7 +17,7 @@ Each command creates the project, installs its dependencies and initializes a gi
 skff <template> <name> [--opt <options...>] [--empty]
 ```
 
-Run `skff` with no arguments for an interactive setup.
+Run `skff` with no arguments for an interactive setup. Inside a project, [`skff add`](#adding-to-an-existing-project) creates routes and components and turns on extras later.
 
 ### Templates
 
@@ -45,13 +45,15 @@ skff rest my-service --opt js      # js + express
 
 Extras are off by default and are turned on the same way:
 
-| Extra    | `spa`                                                    | `rest`                                              |
-| -------- | -------------------------------------------------------- | --------------------------------------------------- |
-| `vitest` | Vitest, Testing Library and a test for the example component | Vitest, Supertest and a test for the example route |
-| `ai`     | A chat component built on the AI SDK's `useChat`         | The AI SDK and a streaming `POST /chat` route       |
+| Extra    | `spa`                                                        | `rest`                                              |
+| -------- | ------------------------------------------------------------ | --------------------------------------------------- |
+| `vitest` | Vitest, Testing Library and a test for the example component | Vitest, Supertest and a test for each example route |
+| `ai`     | A chat component built on the AI SDK's `useChat`             | The AI SDK and a streaming `POST /chat` route       |
+| `zod`    | —                                                            | Zod, a `validateBody` middleware and an example route that uses it |
+| `biome`  | Biome for linting and formatting (`npm run lint`, `npm run format`) | The same                                     |
 
 ```bash
-skff rest my-service --opt vitest ai
+skff rest my-service --opt vitest zod biome
 skff spa my-app --opt vitest ai
 ```
 
@@ -70,6 +72,36 @@ Use `.` as the name to scaffold into the current folder, for example a repositor
 
 ```bash
 skff rest . --opt vitest
+```
+
+### Adding to an existing project
+
+Run `skff add` from the root of a project that skff created.
+
+```bash
+skff add route users            # src/routes/users.ts, mounted at /users in src/app.ts
+skff add component UserCard     # src/components/UserCard.tsx
+skff add vitest zod             # turn on extras after the fact
+```
+
+- `add route` and `add component` also create a test when the project has Vitest. Several names can be given at once.
+- Adding an extra installs its dependencies, writes its files and mounts its example routes. It never overwrites a file you already have, and it keeps the versions and scripts your `package.json` already defines.
+- The language, framework and styling are chosen when the project is created and cannot be changed with `add`.
+
+### Validation
+
+The `zod` extra adds `validateBody`, a middleware that checks `req.body` against a schema and responds `400` with the failing fields when it does not match:
+
+```ts
+const createItemSchema = z.object({
+  name: z.string().min(1),
+  quantity: z.number().int().positive().default(1),
+});
+
+itemsRouter.post('/', validateBody(createItemSchema), (req, res) => {
+  const input: z.infer<typeof createItemSchema> = req.body; // validated, defaults applied
+  // ...
+});
 ```
 
 ### AI
@@ -96,16 +128,20 @@ On `spa`, it adds a `Chat` component that talks to the API at `VITE_API_URL`. Th
 | `--force`       | Write into a folder that is not empty               |
 | `--pm <name>`   | Package manager: `npm`, `pnpm`, `yarn` or `bun`. Defaults to the one that ran skff |
 
+`skff add` accepts `--no-install`.
+
 ## What the projects look like
 
 ```
 my-service/                 my-app/
 ├── src/                    ├── src/
-│   ├── routes/             │   ├── components/
-│   │   └── health.ts       │   │   └── Counter.tsx
-│   ├── app.ts              │   ├── App.tsx
-│   └── server.ts           │   ├── index.css
-├── .env                    │   └── main.tsx
+│   ├── middleware/         │   ├── components/
+│   │   └── errors.ts       │   │   └── Counter.tsx
+│   ├── routes/             │   ├── App.tsx
+│   │   └── health.ts       │   ├── index.css
+│   ├── app.ts              │   └── main.tsx
+│   └── server.ts           ├── .env
+├── .env                    ├── .env.example
 ├── .env.example            ├── index.html
 ├── package.json            ├── package.json
 └── tsconfig.json           ├── tsconfig.json
@@ -113,6 +149,7 @@ my-service/                 my-app/
 ```
 
 - `rest` separates `app.ts` (the Express app) from `server.ts` (the listener), so tests can import the app without opening a port. CORS is enabled so a `spa` project can call it.
+- `rest` answers errors in JSON: an unknown route gives `404`, and an error thrown in a route, async or not, gives `500` through the handler in `middleware/errors.ts`.
 - `spa` ships a `.env` with `VITE_API_URL=http://localhost:3000`, the address of a `rest` project. Read it with `import.meta.env.VITE_API_URL`.
 - `rest` loads its `.env` with Node's built-in `--env-file` flag; there is no `dotenv` dependency.
 - `.env` is gitignored and `.env.example` is committed.
@@ -132,7 +169,7 @@ npm run build     # compile to dist/
 node dist/cli.js spa /tmp/my-app
 ```
 
-Templates live in `templates/<template>/<layer>/`. A project is built by stacking layers: a later layer overrides the files of an earlier one, `package.json` files are merged, and `_env.example` files are concatenated. Templates are written in TypeScript; the JavaScript flavor is generated by stripping the types.
+Templates live in `templates/<template>/<layer>/`. A project is built by stacking layers: a later layer overrides the files of an earlier one, `package.json` files are merged, `_env.example` files are concatenated, and every file under `src/routes/` is mounted in `app.ts`. Example tests sit next to their source and are only copied when `vitest` is on. Templates are written in TypeScript; the JavaScript flavor is generated by stripping the types.
 
 ## License
 
