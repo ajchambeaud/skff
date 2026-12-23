@@ -136,7 +136,7 @@ describe('addExtras', () => {
     expect((await readPackage()).dependencies).toHaveProperty('zod');
   });
 
-  it('adds ai to a rest project and its key to both env files', async () => {
+  it('adds ai as just the model and its key, in both env files', async () => {
     const rest = await project('rest');
     await writeFile(path.join(dir, '.env'), 'PORT=4000\nSECRET=1\n');
 
@@ -144,15 +144,32 @@ describe('addExtras', () => {
 
     expect(await read('.env')).toBe('PORT=4000\nSECRET=1\nOPENAI_API_KEY=\n');
     expect(await read('.env.example')).toBe('PORT=3000\nOPENAI_API_KEY=\n');
-    expect(await read('src/app.ts')).toContain("app.use('/chat', chatRouter);");
+    expect(await read('src/app.ts')).not.toContain('chat');
     expect(await read('src/lib/ai.ts')).toContain('@ai-sdk/openai');
+  });
+
+  it('adds chat on top of the provider the project already uses', async () => {
+    const rest = await project('rest', ['ai:openai']);
+
+    const result = await addExtras(rest, ['chat']);
+
+    expect(result.created).toEqual(['src/routes/chat.ts']);
+    expect(await read('src/app.ts')).toContain("app.use('/chat', chatRouter);");
+    expect((await readPackage()).skff.options).toEqual(['ts', 'express', 'ai:openai', 'chat']);
+  });
+
+  it('adds chat to a project without ai, bringing ai with it', async () => {
+    const result = await addExtras(await project('rest'), ['chat']);
+
+    expect(result.created).toEqual(['src/lib/ai.ts', 'src/routes/chat.ts']);
+    expect(await read('.env')).toBe('PORT=3000\nANTHROPIC_API_KEY=\n');
   });
 
   it('adds the chat component to a spa without replacing App', async () => {
     const spa = await project('spa', ['css']);
     const appBefore = await read('src/App.tsx');
 
-    const result = await addExtras(spa, ['ai']);
+    const result = await addExtras(spa, ['chat']);
 
     expect(result.created).toEqual(['src/components/Chat.css', 'src/components/Chat.tsx']);
     expect(result.kept).toEqual(['src/App.tsx']);

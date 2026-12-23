@@ -60,7 +60,7 @@ program
 Examples:
   $ skff spa my-app                      ts + react + vite + tailwind
   $ skff spa my-app --opt js css         override only what differs from the defaults
-  $ skff rest my-service --opt vitest ai express API with tests and an AI chat route
+  $ skff rest my-service --opt vitest ai express API with tests and a configured AI model
   $ skff rest . --empty                  bare project in the current folder
   $ skff                                 interactive mode
 

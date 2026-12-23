@@ -26,7 +26,7 @@ export type Files = Map<string, string>;
 export function layersFor(config: Pick<ProjectConfig, 'template' | 'selection' | 'empty'>): string[] {
   const { template, selection, empty } = config;
   const { language, styling } = selection.slots;
-  const { vitest, ai, zod, biome } = selection.extras;
+  const { vitest, ai, chat, zod, biome } = selection.extras;
   const example = !empty;
 
   const layers: Array<string | false | undefined> =
@@ -37,8 +37,9 @@ export function layersFor(config: Pick<ProjectConfig, 'template' | 'selection' |
           styling,
           example && `${styling}-example`,
           vitest && 'vitest',
-          ai && 'ai',
-          ai && example && `${styling}-ai-example`,
+          chat && 'chat',
+          chat && `${styling}-chat`,
+          chat && `${styling}-${example ? 'example' : 'empty'}-chat`,
           biome && 'biome',
         ]
       : [
@@ -48,7 +49,7 @@ export function layersFor(config: Pick<ProjectConfig, 'template' | 'selection' |
           vitest && 'vitest',
           ai && 'ai',
           ai && `ai-${ai}`,
-          ai && example && 'ai-example',
+          chat && 'chat',
           zod && 'zod',
           zod && example && 'zod-example',
           biome && 'biome',

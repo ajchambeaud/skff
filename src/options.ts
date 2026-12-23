@@ -4,6 +4,8 @@ export interface ExtraDef {
   description: string;
   /** Selectable with `name:variant`. The first variant is the default. */
   variants?: readonly string[];
+  /** Other extras this one builds on. They are turned on with it. */
+  requires?: readonly string[];
 }
 
 export interface TemplateDef {
@@ -25,7 +27,7 @@ export const templates = {
     },
     extras: {
       vitest: { description: 'Vitest + Testing Library' },
-      ai: { description: 'AI SDK chat UI that talks to the API at VITE_API_URL' },
+      chat: { description: 'Chat component (AI SDK useChat) that talks to the API at VITE_API_URL' },
       biome: { description: 'Biome for linting and formatting' },
     },
   },
@@ -37,7 +39,8 @@ export const templates = {
     },
     extras: {
       vitest: { description: 'Vitest + Supertest' },
-      ai: { description: 'AI SDK with a streaming chat route', variants: ['anthropic', 'openai'] },
+      ai: { description: 'AI SDK with the model configured in src/lib/ai.ts', variants: ['anthropic', 'openai'] },
+      chat: { description: 'Streaming POST /chat route', requires: ['ai'] },
       zod: { description: 'Zod with a body-validation middleware' },
       biome: { description: 'Biome for linting and formatting' },
     },
@@ -120,7 +123,19 @@ export function resolveOptions(template: TemplateName, rawTokens: readonly strin
     extras[name] = value;
   }
 
-  return { slots, extras };
+  for (const name of Object.keys(extras)) {
+    for (const required of def.extras[name]!.requires ?? []) {
+      if (!Object.hasOwn(extras, required)) extras[required] = def.extras[required]!.variants?.[0] ?? true;
+    }
+  }
+
+  // List the extras in the order the template declares them, whatever order they were typed in.
+  const ordered = Object.fromEntries(
+    Object.keys(def.extras)
+      .filter((name) => Object.hasOwn(extras, name))
+      .map((name) => [name, extras[name]!]),
+  );
+  return { slots, extras: ordered };
 }
 
 /** The selection as `--opt` tokens, e.g. `['ts', 'express', 'ai:openai']`. */

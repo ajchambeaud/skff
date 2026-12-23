@@ -66,16 +66,16 @@ app.use(errorHandler);
 
     expect(files).not.toContain('src/routes/health.ts');
     expect(files).not.toContain('src/routes/health.test.ts');
-    expect(files).not.toContain('src/routes/chat.ts');
     expect(files).toContain('src/lib/ai.ts');
     expect(await read('src/app.ts')).not.toContain('Router');
     expect((await readPackage()).scripts.test).toBe('vitest run --passWithNoTests');
   });
 
-  it('adds the AI SDK, a chat route and the provider key', async () => {
-    await create('rest', ['ai:openai']);
+  it('adds only the configured model and the provider key for ai', async () => {
+    const files = await create('rest', ['ai:openai']);
 
-    expect(await read('src/app.ts')).toContain("app.use('/chat', chatRouter)");
+    expect(files).not.toContain('src/routes/chat.ts');
+    expect(await read('src/app.ts')).not.toContain('chat');
     expect(await read('src/lib/ai.ts')).toContain("from '@ai-sdk/openai'");
     expect(await read('.env.example')).toBe('PORT=3000\nOPENAI_API_KEY=\n');
 
@@ -85,8 +85,17 @@ app.use(errorHandler);
     expect(dependencies).not.toHaveProperty('@ai-sdk/anthropic');
   });
 
+  it('adds the chat route on request, bringing ai with it', async () => {
+    const files = await create('rest', ['chat'], true);
+
+    expect(files).toContain('src/lib/ai.ts');
+    expect(await read('src/app.ts')).toContain("app.use('/chat', chatRouter)");
+    expect(await read('.env.example')).toBe('PORT=3000\nANTHROPIC_API_KEY=\n');
+    expect((await readPackage()).skff.options).toEqual(['ts', 'express', 'ai:anthropic', 'chat']);
+  });
+
   it('generates plain JavaScript that Node can run directly', async () => {
-    const files = await create('rest', ['js', 'vitest', 'ai']);
+    const files = await create('rest', ['js', 'vitest', 'chat']);
 
     expect(files.filter((file) => /\.tsx?$/.test(file) || file === 'tsconfig.json')).toEqual([]);
     expect(await read('src/server.js')).toContain("from './app.js'");
@@ -104,7 +113,7 @@ app.use(errorHandler);
   });
 
   it('mounts every example route above the error handlers', async () => {
-    await create('rest', ['ai', 'zod', 'vitest']);
+    await create('rest', ['chat', 'zod', 'vitest']);
 
     const app = await read('src/app.ts');
     expect(app).toContain(`import { chatRouter } from './routes/chat';
@@ -181,11 +190,21 @@ describe('spa', () => {
   });
 
   it('adds a chat component that points at VITE_API_URL', async () => {
-    await create('spa', ['ai']);
+    await create('spa', ['chat']);
 
+    expect(await read('src/App.tsx')).toContain('<Counter />\n      <Chat />');
     expect(await read('src/components/Chat.tsx')).toContain('import.meta.env.VITE_API_URL');
     expect(await read('.env')).toBe('VITE_API_URL=http://localhost:3000\n');
     expect(JSON.stringify(await readPackage())).not.toContain('API_KEY');
+  });
+
+  it('renders the chat alone with --empty', async () => {
+    const files = await create('spa', ['chat', 'css'], true);
+
+    expect(files).toContain('src/components/Chat.css');
+    expect(files).not.toContain('src/components/Counter.tsx');
+    expect(await read('src/App.tsx')).toContain('<Chat />');
+    expect(await read('src/App.tsx')).not.toContain('Counter');
   });
 
   it('generates JSX without types', async () => {

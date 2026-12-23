@@ -29,7 +29,19 @@ describe('resolveOptions', () => {
   it('turns extras on and applies the default variant', () => {
     expect(resolveOptions('rest', ['vitest', 'ai']).extras).toEqual({ vitest: true, ai: 'anthropic' });
     expect(resolveOptions('rest', ['ai:openai']).extras).toEqual({ ai: 'openai' });
-    expect(resolveOptions('spa', ['ai']).extras).toEqual({ ai: true });
+    expect(resolveOptions('spa', ['chat']).extras).toEqual({ chat: true });
+  });
+
+  it('turns on the extras another extra builds on, keeping an explicit variant', () => {
+    expect(resolveOptions('rest', ['chat']).extras).toEqual({ ai: 'anthropic', chat: true });
+    expect(resolveOptions('rest', ['chat', 'ai:openai']).extras).toEqual({ ai: 'openai', chat: true });
+    expect(selectionToTokens(resolveOptions('rest', ['biome', 'chat']))).toEqual([
+      'ts',
+      'express',
+      'ai:anthropic',
+      'chat',
+      'biome',
+    ]);
   });
 
   it('rejects two options for the same slot', () => {
@@ -43,7 +55,8 @@ describe('resolveOptions', () => {
 
   it('rejects unknown or unsupported variants', () => {
     expect(() => resolveOptions('rest', ['ai:gemini'])).toThrow(/Unknown variant "ai:gemini"/);
-    expect(() => resolveOptions('spa', ['ai:openai'])).toThrow(/Use "ai" on its own/);
+    expect(() => resolveOptions('spa', ['chat:openai'])).toThrow(/Use "chat" on its own/);
+    expect(() => resolveOptions('spa', ['ai'])).toThrow(/Unknown option "ai"/);
     expect(() => resolveOptions('rest', ['ai', 'ai:openai'])).toThrow(/more than once/);
   });
 });

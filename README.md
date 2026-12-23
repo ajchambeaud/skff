@@ -48,13 +48,14 @@ Extras are off by default and are turned on the same way:
 | Extra    | `spa`                                                        | `rest`                                              |
 | -------- | ------------------------------------------------------------ | --------------------------------------------------- |
 | `vitest` | Vitest, Testing Library and a test for the example component | Vitest, Supertest and a test for each example route |
-| `ai`     | A chat component built on the AI SDK's `useChat`             | The AI SDK and a streaming `POST /chat` route       |
+| `ai`     | —                                                            | The AI SDK with the model configured in `src/lib/ai.ts` and the provider key in `.env` |
+| `chat`   | A chat component built on the AI SDK's `useChat`             | A streaming `POST /chat` route (turns on `ai`)      |
 | `zod`    | —                                                            | Zod, a `validateBody` middleware and an example route that uses it |
 | `biome`  | Biome for linting and formatting (`npm run lint`, `npm run format`) | The same                                     |
 
 ```bash
 skff rest my-service --opt vitest zod biome
-skff spa my-app --opt vitest ai
+skff spa my-app --opt vitest chat
 ```
 
 Run `skff list` to print every template and option.
@@ -106,16 +107,27 @@ itemsRouter.post('/', validateBody(createItemSchema), (req, res) => {
 
 ### AI
 
-The `ai` extra uses the [AI SDK](https://ai-sdk.dev), which works with several model providers through one API.
-
-On `rest`, it installs the SDK, adds the provider's key to `.env`, and creates `src/lib/ai.ts` (the one place where the model is chosen) and a streaming `POST /chat` route.
+The `ai` extra is the minimum needed to start on an AI feature: it installs the [AI SDK](https://ai-sdk.dev), which works with several model providers through one API, adds the provider's key to `.env`, and creates `src/lib/ai.ts`, the one place where the model is chosen. Paste your key and import `model` wherever you need it.
 
 ```bash
 skff rest my-service --opt ai          # Anthropic, reads ANTHROPIC_API_KEY
 skff rest my-service --opt ai:openai   # OpenAI, reads OPENAI_API_KEY
 ```
 
-On `spa`, it adds a `Chat` component that talks to the API at `VITE_API_URL`. The API key never reaches the browser. A `rest` project created with `--opt ai` is a matching backend: start both and the chat works.
+```ts
+import { generateText } from 'ai';
+import { model } from './lib/ai';
+
+const { text } = await generateText({ model, prompt: 'Name three colors.' });
+```
+
+The `chat` extra is a complete feature on top of that. On `rest` it adds a streaming `POST /chat` route and turns on `ai` if it is not on yet. On `spa` it adds a `Chat` component that talks to the API at `VITE_API_URL`; the API key never reaches the browser. A `rest` project with `chat` is a matching backend: start both and the chat works.
+
+```bash
+skff rest my-service --opt chat            # ai (Anthropic) + the chat route
+skff rest my-service --opt chat ai:openai  # the same, with OpenAI
+skff spa my-app --opt chat
+```
 
 ### Flags
 

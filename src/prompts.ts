@@ -63,6 +63,13 @@ export async function askForProject(): Promise<PromptAnswers> {
     }),
   );
 
+  // An extra can build on another one (chat needs ai): ask about that one too.
+  for (const extra of [...extras]) {
+    for (const required of def.extras[extra]?.requires ?? []) {
+      if (!extras.includes(required)) extras.splice(extras.indexOf(extra), 0, required);
+    }
+  }
+
   for (const extra of extras) {
     const variants = def.extras[extra]?.variants;
     if (!variants) {
