@@ -16,14 +16,15 @@ export class ApiError extends Error {
 
 /**
  * Calls the API and returns the parsed JSON body, or throws an `ApiError`.
- * Adjust the auth header to what the API expects.
+ * Adjust the auth header to what the API expects. `headers` adds to the defaults.
  */
-export async function api<T>(method: string, path: string, body?: unknown): Promise<T> {
+export async function api<T>(method: string, path: string, body?: unknown, headers = {}) {
   const response = await fetch(`${API_URL}${path}`, {
     method,
     headers: {
       'Content-Type': 'application/json',
       Authorization: `Bearer ${API_KEY}`,
+      ...headers,
     },
     body: body === undefined ? undefined : JSON.stringify(body),
   });

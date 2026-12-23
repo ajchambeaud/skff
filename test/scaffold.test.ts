@@ -302,7 +302,7 @@ describe('script', () => {
     const files = await create('script', ['http', 'js']);
 
     expect(files).toContain('src/lib/api.js');
-    expect(await read('src/lib/api.js')).toContain('export async function api(method, path, body) {');
+    expect(await read('src/lib/api.js')).toContain('export async function api(method, path, body, headers = {}) {');
     expect(await read('.env.example')).toContain('API_URL=\nAPI_KEY=\n');
     expect(await read('src/main.js')).toContain("from './greeting.js'");
     expect((await readPackage()).scripts.start).toBe('node --env-file=.env src/main.js');
