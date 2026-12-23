@@ -1,5 +1,5 @@
 import * as p from '@clack/prompts';
-import { getTemplate, templateNames, templates, type TemplateName } from './options.js';
+import { defaultExtras, getTemplate, templateNames, templates, type TemplateName } from './options.js';
 
 export interface PromptAnswers {
   template: TemplateName;
@@ -59,9 +59,15 @@ export async function askForProject(): Promise<PromptAnswers> {
         label: extra,
         hint: description,
       })),
+      initialValues: defaultExtras(template),
       required: false,
     }),
   );
+
+  // Defaults the user switched off have to be stated, or they would come back.
+  for (const extra of defaultExtras(template)) {
+    if (!extras.includes(extra)) tokens.push(`no-${extra}`);
+  }
 
   // An extra can build on another one (chat needs ai): ask about that one too.
   for (const extra of [...extras]) {

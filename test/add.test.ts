@@ -17,7 +17,9 @@ afterEach(async () => {
 });
 
 async function project(template: TemplateName, options: string[] = [], empty = false) {
-  await scaffold({ template, name: 'demo', targetDir: dir, selection: resolveOptions(template, options), empty });
+  // Tests state their extras explicitly, so the default ones are left out.
+  const selection = resolveOptions(template, options, { defaultExtras: false });
+  await scaffold({ template, name: 'demo', targetDir: dir, selection, empty });
   return loadProject(dir);
 }
 
@@ -29,6 +31,16 @@ describe('loadProject', () => {
     await expect(loadProject(dir)).rejects.toThrow(/No package.json/);
     await writeFile(path.join(dir, 'package.json'), '{"name":"other"}');
     await expect(loadProject(dir)).rejects.toThrow(/not created by skff/);
+  });
+});
+
+describe('loadProject options', () => {
+  it('reads back exactly the extras the project has, without adding defaults', async () => {
+    const withoutTests = await project('rest');
+    expect(withoutTests.selection.extras).toEqual({});
+
+    const result = await addExtras(withoutTests, ['vitest']);
+    expect(result.created).toEqual(['src/routes/health.test.ts']);
   });
 });
 

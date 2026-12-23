@@ -7,7 +7,7 @@ npx skff spa my-app
 npx skff rest my-service
 ```
 
-Each command creates the project, installs its dependencies and initializes a git repository. Run `npm run dev` and start coding.
+Each command creates the project, installs its dependencies and initializes a git repository. Every project comes with tests (Vitest) and with lint and format commands (Biome) already working. Run `npm run dev` and start coding.
 
 > "skff" comes from *scaffold* and is pronounced "skiff".
 
@@ -21,10 +21,10 @@ Run `skff` with no arguments for an interactive setup. Inside a project, [`skff 
 
 ### Templates
 
-| Template | Defaults                           | What you get                                         |
-| -------- | ---------------------------------- | ---------------------------------------------------- |
-| `spa`    | `ts` `react` `vite` `tailwind`     | A React app with one example component (`Counter`)   |
-| `rest`   | `ts` `express`                     | An Express API with one example route (`GET /health`) |
+| Template | Defaults                                         | What you get                                          |
+| -------- | ------------------------------------------------ | ----------------------------------------------------- |
+| `spa`    | `ts` `react` `vite` `tailwind` `vitest` `biome`  | A React app with one example component (`Counter`) and its test |
+| `rest`   | `ts` `express` `vitest` `biome`                  | An Express API with one example route (`GET /health`) and its test |
 
 ### Options
 
@@ -43,19 +43,24 @@ skff rest my-service --opt js      # js + express
 | `spa`    | styling   | **`tailwind`**, `css` |
 | `rest`   | language  | **`ts`**, `js`      |
 
-Extras are off by default and are turned on the same way:
+Extras add tooling and features. `vitest` and `biome` are on by default; the rest are turned on the same way as any option. Turn a default extra off with `no-<name>`:
+
+```bash
+skff rest my-service --opt no-biome            # no linter or formatter
+skff spa my-app --opt no-vitest no-biome       # the bare template
+```
 
 | Extra    | `spa`                                                        | `rest`                                              |
 | -------- | ------------------------------------------------------------ | --------------------------------------------------- |
-| `vitest` | Vitest, Testing Library and a test for the example component | Vitest, Supertest and a test for each example route |
+| `vitest` (default) | Vitest, Testing Library and a test for the example component | Vitest, Supertest and a test for each example route |
 | `ai`     | —                                                            | The AI SDK with the model configured in `src/lib/ai.ts` and the provider key in `.env` |
 | `chat`   | A chat component built on the AI SDK's `useChat`             | A streaming `POST /chat` route (turns on `ai`)      |
 | `zod`    | —                                                            | Zod, a `validateBody` middleware and an example route that uses it |
-| `biome`  | Biome for linting and formatting (`npm run lint`, `npm run format`) | The same                                     |
+| `biome` (default) | Biome for linting and formatting (`npm run lint`, `npm run format`) | The same                            |
 
 ```bash
-skff rest my-service --opt vitest zod biome
-skff spa my-app --opt vitest chat
+skff rest my-service --opt zod ai
+skff spa my-app --opt chat
 ```
 
 Run `skff list` to print every template and option.
@@ -72,7 +77,7 @@ skff spa my-app --empty            # the app renders a heading and nothing else
 Use `.` as the name to scaffold into the current folder, for example a repository the interviewer already created:
 
 ```bash
-skff rest . --opt vitest
+skff rest . --opt zod
 ```
 
 ### Adding to an existing project
@@ -82,7 +87,7 @@ Run `skff add` from the root of a project that skff created.
 ```bash
 skff add route users            # src/routes/users.ts, mounted at /users in src/app.ts
 skff add component UserCard     # src/components/UserCard.tsx
-skff add vitest zod             # turn on extras after the fact
+skff add zod chat               # turn on extras after the fact
 ```
 
 - `add route` and `add component` also create a test when the project has Vitest. Several names can be given at once.

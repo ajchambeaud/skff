@@ -15,12 +15,47 @@ afterEach(async () => {
   await rm(targetDir, { recursive: true, force: true });
 });
 
-function create(template: TemplateName, options: string[] = [], empty = false) {
-  return scaffold({ template, name: 'demo', targetDir, selection: resolveOptions(template, options), empty });
+// Most tests state their extras explicitly, so the default ones are left out unless asked for.
+function create(template: TemplateName, options: string[] = [], empty = false, defaultExtras = false) {
+  const selection = resolveOptions(template, options, { defaultExtras });
+  return scaffold({ template, name: 'demo', targetDir, selection, empty });
 }
 
 const read = (file: string) => readFile(path.join(targetDir, file), 'utf8');
 const readPackage = async () => JSON.parse(await read('package.json'));
+
+describe('default extras', () => {
+  it('gives a new rest project tests, lint and format out of the box', async () => {
+    const files = await create('rest', [], false, true);
+
+    expect(files).toContain('biome.json');
+    expect(files).toContain('src/routes/health.test.ts');
+    const pkg = await readPackage();
+    expect(pkg.scripts).toMatchObject({
+      test: 'vitest run --passWithNoTests',
+      lint: 'biome check',
+      format: 'biome check --write',
+    });
+    expect(pkg.skff.options).toEqual(['ts', 'express', 'vitest', 'biome']);
+  });
+
+  it('gives a new spa project the same', async () => {
+    const files = await create('spa', [], false, true);
+
+    expect(files).toContain('biome.json');
+    expect(files).toContain('vitest.config.ts');
+    expect(files).toContain('src/components/Counter.test.tsx');
+    expect((await readPackage()).skff.options).toEqual(['ts', 'react', 'vite', 'tailwind', 'vitest', 'biome']);
+  });
+
+  it('leaves out a default extra on request and records it in the README command', async () => {
+    const files = await create('rest', ['no-vitest'], false, true);
+
+    expect(files).not.toContain('src/routes/health.test.ts');
+    expect((await readPackage()).devDependencies).not.toHaveProperty('vitest');
+    expect(await read('README.md')).toContain('skff rest demo --opt ts express biome no-vitest');
+  });
+});
 
 describe('rest', () => {
   it('creates a TypeScript Express app with a health route by default', async () => {

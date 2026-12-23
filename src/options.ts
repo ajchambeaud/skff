@@ -6,6 +6,8 @@ export interface ExtraDef {
   variants?: readonly string[];
   /** Other extras this one builds on. They are turned on with it. */
   requires?: readonly string[];
+  /** On unless the user opts out with `no-<name>`. */
+  default?: boolean;
 }
 
 export interface TemplateDef {
@@ -26,9 +28,9 @@ export const templates = {
       styling: ['tailwind', 'css'],
     },
     extras: {
-      vitest: { description: 'Vitest + Testing Library' },
+      vitest: { description: 'Vitest + Testing Library', default: true },
       chat: { description: 'Chat component (AI SDK useChat) that talks to the API at VITE_API_URL' },
-      biome: { description: 'Biome for linting and formatting' },
+      biome: { description: 'Biome for linting and formatting', default: true },
     },
   },
   rest: {
@@ -38,11 +40,11 @@ export const templates = {
       framework: ['express'],
     },
     extras: {
-      vitest: { description: 'Vitest + Supertest' },
+      vitest: { description: 'Vitest + Supertest', default: true },
       ai: { description: 'AI SDK with the model configured in src/lib/ai.ts', variants: ['anthropic', 'openai'] },
       chat: { description: 'Streaming POST /chat route', requires: ['ai'] },
       zod: { description: 'Zod with a body-validation middleware' },
-      biome: { description: 'Biome for linting and formatting' },
+      biome: { description: 'Biome for linting and formatting', default: true },
     },
   },
 } as const satisfies Record<string, TemplateDef>;
@@ -72,7 +74,14 @@ export function availableOptions(template: TemplateName): string[] {
     name,
     ...(extra.variants ?? []).map((variant) => `${name}:${variant}`),
   ]);
-  return [...Object.values(def.slots).flat(), ...extras];
+  const optOuts = defaultExtras(template).map((name) => `no-${name}`);
+  return [...Object.values(def.slots).flat(), ...extras, ...optOuts];
+}
+
+/** The extras a new project gets without asking for them. */
+export function defaultExtras(template: TemplateName): string[] {
+  const def = getTemplate(template);
+  return Object.keys(def.extras).filter((name) => def.extras[name]!.default);
 }
 
 /** Accepts `--opt js css`, `--opt js,css` and any mix of the two. */
@@ -83,14 +92,32 @@ export function parseTokens(raw: readonly string[]): string[] {
     .filter(Boolean);
 }
 
-/** Applies `--opt` tokens as overrides on top of the template defaults. */
-export function resolveOptions(template: TemplateName, rawTokens: readonly string[] = []): Selection {
+/**
+ * Applies `--opt` tokens as overrides on top of the template defaults.
+ *
+ * Pass `defaultExtras: false` to read back the options stored in a project, which
+ * list exactly what the project has.
+ */
+export function resolveOptions(
+  template: TemplateName,
+  rawTokens: readonly string[] = [],
+  { defaultExtras: applyDefaults = true }: { defaultExtras?: boolean } = {},
+): Selection {
   const def = getTemplate(template);
   const slots = Object.fromEntries(Object.entries(def.slots).map(([slot, choices]) => [slot, choices[0]!]));
   const explicit = new Map<string, string>();
   const extras: Selection['extras'] = {};
+  if (applyDefaults) {
+    for (const name of defaultExtras(template)) extras[name] = def.extras[name]!.variants?.[0] ?? true;
+  }
+  const explicitExtras = new Set<string>();
 
   for (const token of parseTokens(rawTokens)) {
+    if (token.startsWith('no-') && Object.hasOwn(def.extras, token.slice(3))) {
+      delete extras[token.slice(3)];
+      continue;
+    }
+
     const slot = Object.keys(def.slots).find((key) => def.slots[key]!.includes(token));
     if (slot) {
       const previous = explicit.get(slot);
@@ -117,9 +144,10 @@ export function resolveOptions(template: TemplateName, rawTokens: readonly strin
     }
 
     const value = extra.variants ? (variant ?? extra.variants[0]!) : true;
-    if (Object.hasOwn(extras, name) && extras[name] !== value) {
+    if (explicitExtras.has(name) && extras[name] !== value) {
       throw new SkffError(`Option "${name}" was given more than once with different variants.`);
     }
+    explicitExtras.add(name);
     extras[name] = value;
   }
 
@@ -136,6 +164,14 @@ export function resolveOptions(template: TemplateName, rawTokens: readonly strin
       .map((name) => [name, extras[name]!]),
   );
   return { slots, extras: ordered };
+}
+
+/** The `--opt` tokens that recreate a selection from scratch, including opt-outs of default extras. */
+export function creationTokens(template: TemplateName, selection: Selection): string[] {
+  const optOuts = defaultExtras(template)
+    .filter((name) => !Object.hasOwn(selection.extras, name))
+    .map((name) => `no-${name}`);
+  return [...selectionToTokens(selection), ...optOuts];
 }
 
 /** The selection as `--opt` tokens, e.g. `['ts', 'express', 'ai:openai']`. */

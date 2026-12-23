@@ -2,7 +2,7 @@ import { copyFile, mkdir, readdir, readFile, writeFile } from 'node:fs/promises'
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { transform } from 'sucrase';
-import { selectionToTokens, type Selection, type TemplateName } from './options.js';
+import { creationTokens, selectionToTokens, type Selection, type TemplateName } from './options.js';
 
 const templatesRoot = fileURLToPath(new URL('../templates', import.meta.url));
 
@@ -293,7 +293,7 @@ function readme(config: ProjectConfig, pkg: Json): string {
   const scripts = Object.keys((pkg.scripts ?? {}) as Json)
     .map((script) => `- \`npm run ${script}\``)
     .join('\n');
-  const command = ['skff', config.template, config.name, '--opt', ...selectionToTokens(config.selection)];
+  const command = ['skff', config.template, config.name, '--opt', ...creationTokens(config.template, config.selection)];
   if (config.empty) command.push('--empty');
 
   return `# ${config.name}

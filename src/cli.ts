@@ -10,6 +10,7 @@ import pc from 'picocolors';
 import { addComponent, addExtras, addRoute, type AddResult, loadProject } from './add.js';
 import { SkffError } from './errors.js';
 import {
+  defaultExtras,
   getTemplate,
   isTemplateName,
   parseTokens,
@@ -58,9 +59,10 @@ program
     'after',
     `
 Examples:
-  $ skff spa my-app                      ts + react + vite + tailwind
+  $ skff spa my-app                      ts + react + vite + tailwind, with vitest and biome
   $ skff spa my-app --opt js css         override only what differs from the defaults
-  $ skff rest my-service --opt vitest ai express API with tests and a configured AI model
+  $ skff rest my-service --opt zod ai    express API with validation and a configured AI model
+  $ skff rest my-service --opt no-biome  leave out a default extra
   $ skff rest . --empty                  bare project in the current folder
   $ skff                                 interactive mode
 
@@ -199,7 +201,7 @@ function projectPackageManager(dir: string): PackageManager {
 function printList() {
   for (const name of templateNames) {
     const def = getTemplate(name);
-    const defaults = Object.values(def.slots).map((choices) => choices[0]);
+    const defaults = [...Object.values(def.slots).map((choices) => choices[0]), ...defaultExtras(name)];
     console.log(`\n${pc.bold(name)}  ${pc.dim(templates[name].description)}`);
     console.log(`  defaults  ${defaults.join(' ')}`);
     for (const [slot, choices] of Object.entries(def.slots)) {
@@ -208,7 +210,8 @@ function printList() {
     console.log('  extras');
     for (const [extra, { description, variants }] of Object.entries(def.extras)) {
       const variantList = variants ? ` ${pc.dim(`(${variants.map((v) => `${extra}:${v}`).join(', ')})`)}` : '';
-      console.log(`    ${extra.padEnd(8)}${description}${variantList}`);
+      const optOut = def.extras[extra]?.default ? pc.dim(` (default, turn off with no-${extra})`) : '';
+      console.log(`    ${extra.padEnd(8)}${description}${variantList}${optOut}`);
     }
   }
   console.log(`\nCreate:  skff <template> <name> [--opt ${pc.dim('<options...>')}] [--empty]`);

@@ -55,7 +55,8 @@ export async function loadProject(dir: string): Promise<Project> {
     throw new SkffError('This project was not created by skff: its package.json has no "skff" field.');
   }
   const options = Array.isArray(meta.options) ? meta.options.map(String) : [];
-  const selection = resolveOptions(meta.template, options);
+  // The stored options list exactly what the project has, so defaults must not be added back.
+  const selection = resolveOptions(meta.template, options, { defaultExtras: false });
   return { dir, pkg, template: meta.template, selection, language: selection.slots.language! };
 }
 
@@ -76,7 +77,9 @@ export async function addExtras(project: Project, rawTokens: readonly string[]):
     );
   }
 
-  const selection = resolveOptions(template, [...selectionToTokens(project.selection), ...tokens]);
+  const selection = resolveOptions(template, [...selectionToTokens(project.selection), ...tokens], {
+    defaultExtras: false,
+  });
   const added = Object.keys(selection.extras).filter((extra) => !Object.hasOwn(project.selection.extras, extra));
   if (added.length === 0) {
     throw new SkffError(`Nothing to add: this project already has ${tokens.join(', ')}.`);
