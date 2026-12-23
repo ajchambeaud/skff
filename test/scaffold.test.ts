@@ -256,3 +256,55 @@ describe('spa', () => {
     expect(pkg.devDependencies).not.toHaveProperty('@types/react');
   });
 });
+
+describe('script', () => {
+  it('creates a script with a single main function, tests, lint and env loading by default', async () => {
+    const files = await create('script', [], false, true);
+
+    expect(files).toEqual([
+      '.env',
+      '.env.example',
+      '.gitignore',
+      'README.md',
+      'biome.json',
+      'package.json',
+      'src/greeting.test.ts',
+      'src/greeting.ts',
+      'src/main.ts',
+      'tsconfig.json',
+    ]);
+    expect(await read('src/main.ts')).toContain("console.log(greeting('demo'));");
+    expect(await read('src/main.ts')).toContain('main().catch(');
+
+    const pkg = await readPackage();
+    expect(pkg.scripts.start).toBe('tsx --env-file=.env src/main.ts');
+    expect(pkg.scripts.dev).toBe('tsx watch --env-file=.env src/main.ts');
+    expect(pkg.skff.options).toEqual(['ts', 'vitest', 'biome']);
+  });
+
+  it('keeps only the empty main function with --empty', async () => {
+    const files = await create('script', [], true);
+
+    expect(files).not.toContain('src/greeting.ts');
+    expect(await read('src/main.ts')).toContain('// Start here.');
+  });
+
+  it('adds the configured model and its key for ai, and nothing else', async () => {
+    const files = await create('script', ['ai']);
+
+    expect(files).toContain('src/lib/ai.ts');
+    expect(await read('.env')).toContain('ANTHROPIC_API_KEY=\n');
+    const { dependencies } = await readPackage();
+    expect(Object.keys(dependencies)).toEqual(['@ai-sdk/anthropic', 'ai']);
+  });
+
+  it('adds the fetch helper and its variables for http', async () => {
+    const files = await create('script', ['http', 'js']);
+
+    expect(files).toContain('src/lib/api.js');
+    expect(await read('src/lib/api.js')).toContain('export async function api(method, path, body) {');
+    expect(await read('.env.example')).toContain('API_URL=\nAPI_KEY=\n');
+    expect(await read('src/main.js')).toContain("from './greeting.js'");
+    expect((await readPackage()).scripts.start).toBe('node --env-file=.env src/main.js');
+  });
+});

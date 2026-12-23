@@ -63,6 +63,7 @@ Examples:
   $ skff spa my-app --opt js css         override only what differs from the defaults
   $ skff rest my-service --opt zod ai    express API with validation and a configured AI model
   $ skff rest my-service --opt no-biome  leave out a default extra
+  $ skff script my-script --opt http     script with a main() and a fetch helper
   $ skff rest . --empty                  bare project in the current folder
   $ skff                                 interactive mode
 
@@ -152,8 +153,9 @@ async function run(templateArg: string | undefined, nameArg: string | undefined,
   const nextSteps = [
     targetDir !== process.cwd() && `cd ${path.relative(process.cwd(), targetDir)}`,
     !installed && `${pm} install`,
-    template === 'rest' && selection.extras.ai && 'add your API key to .env',
-    `${pm} run dev`,
+    selection.extras.ai && 'add your API key to .env',
+    selection.extras.http && 'set API_URL and API_KEY in .env',
+    template === 'script' ? `${pm} start` : `${pm} run dev`,
   ].filter(Boolean);
 
   const message = `Next steps:\n${nextSteps.map((line) => `  ${line}`).join('\n')}`;

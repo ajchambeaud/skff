@@ -5,6 +5,7 @@ Scaffold a ready-to-code project in seconds. Built for live coding interviews, w
 ```bash
 npx skff spa my-app
 npx skff rest my-service
+npx skff script my-script
 ```
 
 Each command creates the project, installs its dependencies and initializes a git repository. Every project comes with tests (Vitest) and with lint and format commands (Biome) already working. Run `npm run dev` and start coding.
@@ -25,6 +26,7 @@ Run `skff` with no arguments for an interactive setup. Inside a project, [`skff 
 | -------- | ------------------------------------------------ | ----------------------------------------------------- |
 | `spa`    | `ts` `react` `vite` `tailwind` `vitest` `biome`  | A React app with one example component (`Counter`) and its test |
 | `rest`   | `ts` `express` `vitest` `biome`                  | An Express API with one example route (`GET /health`) and its test |
+| `script` | `ts` `vitest` `biome`                            | A command-line script: one `main()` function in `src/main.ts`, run with `npm start` |
 
 ### Options
 
@@ -42,6 +44,7 @@ skff rest my-service --opt js      # js + express
 | `spa`    | language  | **`ts`**, `js`      |
 | `spa`    | styling   | **`tailwind`**, `css` |
 | `rest`   | language  | **`ts`**, `js`      |
+| `script` | language  | **`ts`**, `js`      |
 
 Extras add tooling and features. `vitest` and `biome` are on by default; the rest are turned on the same way as any option. Turn a default extra off with `no-<name>`:
 
@@ -50,13 +53,14 @@ skff rest my-service --opt no-biome            # no linter or formatter
 skff spa my-app --opt no-vitest no-biome       # the bare template
 ```
 
-| Extra    | `spa`                                                        | `rest`                                              |
-| -------- | ------------------------------------------------------------ | --------------------------------------------------- |
-| `vitest` (default) | Vitest, Testing Library and a test for the example component | Vitest, Supertest and a test for each example route |
-| `ai`     | —                                                            | The AI SDK with the model configured in `src/lib/ai.ts` and the provider key in `.env` |
-| `chat`   | A chat component built on the AI SDK's `useChat`             | A streaming `POST /chat` route (turns on `ai`)      |
-| `zod`    | —                                                            | Zod, a `validateBody` middleware and an example route that uses it |
-| `biome` (default) | Biome for linting and formatting (`npm run lint`, `npm run format`) | The same                            |
+| Extra | `spa` | `rest` | `script` |
+| ----- | ----- | ------ | -------- |
+| `vitest` (default) | Vitest, Testing Library and a test for the example component | Vitest, Supertest and a test for each example route | Vitest and a test for the example function |
+| `biome` (default) | Biome for linting and formatting (`npm run lint`, `npm run format`) | The same | The same |
+| `ai` | — | The AI SDK with the model configured in `src/lib/ai.ts` and the provider key in `.env` | The same |
+| `chat` | A chat component built on the AI SDK's `useChat` | A streaming `POST /chat` route (turns on `ai`) | — |
+| `zod` | — | Zod, a `validateBody` middleware and an example route that uses it | — |
+| `http` | — | — | A typed `fetch` helper with auth and error handling in `src/lib/api.ts` |
 
 ```bash
 skff rest my-service --opt zod ai
@@ -80,6 +84,32 @@ Use `.` as the name to scaffold into the current folder, for example a repositor
 skff rest . --opt zod
 ```
 
+### Scripts
+
+The `script` template is for exercises that are a program rather than an app, such as consuming an API and printing the result. `src/main.ts` holds a single `main()` function that is called at the bottom of the file, where a failure is logged and sets a non-zero exit code.
+
+```bash
+skff script my-script
+cd my-script
+npm start        # run once
+npm run dev      # run again on every save
+```
+
+Both commands load `.env` with Node's `--env-file` flag, so the script reads its configuration from `process.env` without extra code.
+
+```bash
+skff script my-script --opt http       # adds the api() helper, API_URL and API_KEY
+skff script my-script --opt ai         # adds the configured model and its key
+```
+
+With `http`, calling an API is one line per request, and a non-2xx response throws an `ApiError` that carries the status and the parsed body:
+
+```ts
+import { ApiError, api } from './lib/api';
+
+const account = await api<Account>('POST', '/v1/accounts', { name: 'Ada' });
+```
+
 ### Adding to an existing project
 
 Run `skff add` from the root of a project that skff created.
@@ -93,6 +123,7 @@ skff add zod chat               # turn on extras after the fact
 - `add route` and `add component` also create a test when the project has Vitest. Several names can be given at once.
 - Adding an extra installs its dependencies, writes its files and mounts its example routes. It never overwrites a file you already have, and it keeps the versions and scripts your `package.json` already defines.
 - The language, framework and styling are chosen when the project is created and cannot be changed with `add`.
+- `add route` is for `rest` projects and `add component` for `spa` projects; extras can be added to any template that offers them.
 
 ### Validation
 
@@ -186,7 +217,7 @@ npm run build     # compile to dist/
 node dist/cli.js spa /tmp/my-app
 ```
 
-Templates live in `templates/<template>/<layer>/`. A project is built by stacking layers: a later layer overrides the files of an earlier one, `package.json` files are merged, `_env.example` files are concatenated, and every file under `src/routes/` is mounted in `app.ts`. Example tests sit next to their source and are only copied when `vitest` is on. Templates are written in TypeScript; the JavaScript flavor is generated by stripping the types.
+Templates live in `templates/<template>/<layer>/`; a layer that several templates use unchanged lives in `templates/shared/`. A project is built by stacking layers: a later layer overrides the files of an earlier one, `package.json` files are merged, `_env.example` files are concatenated, and every file under `src/routes/` is mounted in `app.ts`. Example tests sit next to their source and are only copied when `vitest` is on. Templates are written in TypeScript; the JavaScript flavor is generated by stripping the types.
 
 ## License
 

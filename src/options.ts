@@ -47,6 +47,18 @@ export const templates = {
       biome: { description: 'Biome for linting and formatting', default: true },
     },
   },
+  script: {
+    description: 'Command-line script',
+    slots: {
+      language: ['ts', 'js'],
+    },
+    extras: {
+      vitest: { description: 'Vitest', default: true },
+      ai: { description: 'AI SDK with the model configured in src/lib/ai.ts', variants: ['anthropic', 'openai'] },
+      http: { description: 'Typed fetch helper with auth and error handling in src/lib/api.ts' },
+      biome: { description: 'Biome for linting and formatting', default: true },
+    },
+  },
 } as const satisfies Record<string, TemplateDef>;
 
 export type TemplateName = keyof typeof templates;

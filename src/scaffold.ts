@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs';
 import { copyFile, mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -26,36 +27,46 @@ export type Files = Map<string, string>;
 export function layersFor(config: Pick<ProjectConfig, 'template' | 'selection' | 'empty'>): string[] {
   const { template, selection, empty } = config;
   const { language, styling } = selection.slots;
-  const { vitest, ai, chat, zod, biome } = selection.extras;
+  const { vitest, ai, chat, zod, http, biome } = selection.extras;
   const example = !empty;
 
-  const layers: Array<string | false | undefined> =
-    template === 'spa'
-      ? [
-          'base',
-          language,
-          styling,
-          example && `${styling}-example`,
-          vitest && 'vitest',
-          chat && 'chat',
-          chat && `${styling}-chat`,
-          chat && `${styling}-${example ? 'example' : 'empty'}-chat`,
-          biome && 'biome',
-        ]
-      : [
-          'base',
-          language,
-          example && 'example',
-          vitest && 'vitest',
-          ai && 'ai',
-          ai && `ai-${ai}`,
-          chat && 'chat',
-          zod && 'zod',
-          zod && example && 'zod-example',
-          biome && 'biome',
-        ];
+  const layers: Record<TemplateName, Array<string | false | undefined>> = {
+    spa: [
+      'base',
+      language,
+      styling,
+      example && `${styling}-example`,
+      vitest && 'vitest',
+      chat && 'chat',
+      chat && `${styling}-chat`,
+      chat && `${styling}-${example ? 'example' : 'empty'}-chat`,
+      biome && 'biome',
+    ],
+    rest: [
+      'base',
+      language,
+      example && 'example',
+      vitest && 'vitest',
+      ai && 'ai',
+      ai && `ai-${ai}`,
+      chat && 'chat',
+      zod && 'zod',
+      zod && example && 'zod-example',
+      biome && 'biome',
+    ],
+    script: [
+      'base',
+      language,
+      example && 'example',
+      vitest && 'vitest',
+      ai && 'ai',
+      ai && `ai-${ai}`,
+      http && 'http',
+      biome && 'biome',
+    ],
+  };
 
-  return layers.filter((layer): layer is string => Boolean(layer));
+  return layers[template].filter((layer): layer is string => Boolean(layer));
 }
 
 /** Writes the project to `config.targetDir` and returns the files it created. */
@@ -103,7 +114,9 @@ export async function scaffold(config: ProjectConfig): Promise<string[]> {
 
 /** Reads one layer. Its `package.json` is returned apart because it is merged, not copied. */
 export async function readLayer(template: TemplateName, layer: string): Promise<{ files: Files; pkg: Json }> {
-  const layerDir = path.join(templatesRoot, template, layer);
+  // A layer that several templates use as is lives once, under `shared/`.
+  const own = path.join(templatesRoot, template, layer);
+  const layerDir = existsSync(own) ? own : path.join(templatesRoot, 'shared', layer);
   const entries = await readdir(layerDir, { recursive: true, withFileTypes: true });
   const names = entries
     .filter((entry) => entry.isFile())
@@ -246,7 +259,7 @@ function toJavaScript(files: Files, template: TemplateName): Files {
     let code = stripTypes(content, isJsx);
     // Paths that name a TypeScript file explicitly (config imports, setup files) follow the rename.
     code = code.replace(/(['"]\.{1,2}\/[^'"]*)\.ts(x?)(?=['"])/g, '$1.js$2');
-    if (template === 'rest') {
+    if (template !== 'spa') {
       // Node resolves ESM imports literally, so relative imports need their extension.
       code = code.replace(/(from\s+['"])(\.{1,2}\/[^'"]+)(['"])/g, (statement, start, specifier, end) =>
         /\.[a-z]+$/.test(specifier) ? statement : `${start}${specifier}.js${end}`,

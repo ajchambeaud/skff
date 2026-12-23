@@ -1,0 +1,6 @@
+{
+  "scripts": {
+    "start": "node --env-file=.env src/main.js",
+    "dev": "node --watch --env-file=.env src/main.js"
+  }
+}
