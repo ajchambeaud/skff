@@ -54,10 +54,10 @@ export function layersFor(config: Pick<ProjectConfig, 'template' | 'selection' |
       zod && example && 'zod-example',
       biome && 'biome',
     ],
+    // A script has no example code to leave out: it is a single main function either way.
     script: [
       'base',
       language,
-      example && 'example',
       vitest && 'vitest',
       ai && 'ai',
       ai && `ai-${ai}`,

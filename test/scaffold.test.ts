@@ -268,13 +268,18 @@ describe('script', () => {
       'README.md',
       'biome.json',
       'package.json',
-      'src/greeting.test.ts',
-      'src/greeting.ts',
       'src/main.ts',
       'tsconfig.json',
     ]);
-    expect(await read('src/main.ts')).toContain("console.log(greeting('demo'));");
-    expect(await read('src/main.ts')).toContain('main().catch(');
+    expect(await read('src/main.ts')).toBe(`async function main() {
+  console.log('Hello from demo!');
+}
+
+main().catch((error) => {
+  console.error(error);
+  process.exitCode = 1;
+});
+`);
 
     const pkg = await readPackage();
     expect(pkg.scripts.start).toBe('tsx --env-file=.env src/main.ts');
@@ -282,11 +287,10 @@ describe('script', () => {
     expect(pkg.skff.options).toEqual(['ts', 'vitest', 'biome']);
   });
 
-  it('keeps only the empty main function with --empty', async () => {
+  it('generates the same single file with --empty', async () => {
     const files = await create('script', [], true);
 
-    expect(files).not.toContain('src/greeting.ts');
-    expect(await read('src/main.ts')).toContain('// Start here.');
+    expect(files.filter((file) => file.startsWith('src/'))).toEqual(['src/main.ts']);
   });
 
   it('adds the configured model and its key for ai, and nothing else', async () => {
@@ -304,7 +308,6 @@ describe('script', () => {
     expect(files).toContain('src/lib/api.js');
     expect(await read('src/lib/api.js')).toContain('export async function api(method, path, body, headers = {}) {');
     expect(await read('.env.example')).toContain('API_URL=\nAPI_KEY=\n');
-    expect(await read('src/main.js')).toContain("from './greeting.js'");
     expect((await readPackage()).scripts.start).toBe('node --env-file=.env src/main.js');
   });
 });

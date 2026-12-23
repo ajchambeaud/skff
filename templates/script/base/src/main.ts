@@ -1,5 +1,5 @@
 async function main() {
-  // Start here.
+  console.log('Hello from {{name}}!');
 }
 
 main().catch((error) => {

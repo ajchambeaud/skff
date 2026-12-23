@@ -55,7 +55,7 @@ skff spa my-app --opt no-vitest no-biome       # the bare template
 
 | Extra | `spa` | `rest` | `script` |
 | ----- | ----- | ------ | -------- |
-| `vitest` (default) | Vitest, Testing Library and a test for the example component | Vitest, Supertest and a test for each example route | Vitest and a test for the example function |
+| `vitest` (default) | Vitest, Testing Library and a test for the example component | Vitest, Supertest and a test for each example route | Vitest, ready for your first test |
 | `biome` (default) | Biome for linting and formatting (`npm run lint`, `npm run format`) | The same | The same |
 | `ai` | — | The AI SDK with the model configured in `src/lib/ai.ts` and the provider key in `.env` | The same |
 | `chat` | A chat component built on the AI SDK's `useChat` | A streaming `POST /chat` route (turns on `ai`) | — |
@@ -86,7 +86,7 @@ skff rest . --opt zod
 
 ### Scripts
 
-The `script` template is for exercises that are a program rather than an app, such as consuming an API and printing the result. `src/main.ts` holds a single `main()` function that is called at the bottom of the file, where a failure is logged and sets a non-zero exit code.
+The `script` template is for exercises that are a program rather than an app, such as consuming an API and printing the result. `src/main.ts` is the only source file: a single `main()` function that is called at the bottom, where a failure is logged and sets a non-zero exit code. There is no example code to delete.
 
 ```bash
 skff script my-script
